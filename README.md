@@ -14,6 +14,8 @@ It looks books up in several free catalogues (Open Library, Library of Congress,
 - **`search_authors`** `{ name, source?, limit? }`: life dates, best-known work, work count. Only sources with real author records (currently Open Library) take part.
 - **`get_author`** `{ source, id }`: bio, name variants and identifiers in other systems (Wikidata, VIAF, ISNI, Library of Congress, BookBrainz), which is how records from different sources will be joined.
 - **`find_elsewhere`** `{ isbn }` or `{ title, author }`: ready-made search links for shops, libraries and catalogues with no usable API (Biblio, Bookshop.org UK, World of Books, WorldCat and more). Nothing is fetched, so it is instant; the links open in a browser. See *Search links* below
+- **`recommend_books`** `{ isbns, max_items?, max_per_author? }`: related books from LibraryThing's recommendations. With several ISBNs, the suggestions blend them. Needs a LibraryThing key; see *Recommendations (LibraryThing)* below.
+- **`search_by_description`** `{ query, limit?, page? }`: find books from a plain-language description ("novels about grief set at sea"), with LibraryThing's Talpa Search. Same key and terms as `recommend_books`.
 - **`format_citation`** `{ style, source, id }` or `{ style, isbn }`: eight styles.
   - `apa` (APA 7), `mla` (MLA 9), `chicago` (17th edition bibliography entry), `harvard` (Cite Them Right 12th edition), `bibtex`. These four are made by [Citation.js](https://citation.js.org) running the official [CSL](https://citationstyles.org) style files in `csl/`, so they follow the published styles, print edition statements, and handle authorless and many-author books properly. BibTeX is our own.
   - `wikipedia`: a `{{cite book}}` template, for adding a source to a Wikipedia article (not for citing Wikipedia). Includes the Open Library edition id as `ol=` when known.
@@ -36,6 +38,16 @@ It looks books up in several free catalogues (Open Library, Library of Congress,
 | `googlebooks` | required | Editions with publisher, ISBNs, descriptions and covers. |
 
 Book searches without a `source` fan out to every available general source (not `wikidata`, `bookbrainz` or `crossref`). Author searches fan out to every source that has author records.
+
+### Recommendations (LibraryThing)
+
+`recommend_books` and `search_by_description` use [LibraryThing's APIs](https://www.librarything.com/developer). They need `LIBRARYTHING_API_KEY`, a free key from the LibraryThing developer hub (you need a LibraryThing account).
+
+> **Non-commercial use only.** [LibraryThing's API terms](https://www.librarything.com/developer/terms) allow non-commercial use only, unless LibraryThing gives permission, and the free tier is meant for trying the API out. Don't use the results in commercial work, such as paid client work, a published website or affiliate-linked pages, without written permission from LibraryThing. Every result from these tools carries this notice, so the assistant can pass it on.
+
+- **Free limits:** 25 recommendation requests and 50 Talpa searches a day, at most one request a second. The server paces requests, answers repeat questions from a cache for a day (costing nothing), and reports how much of the day's quota is left. Its count for recommendations restarts with the server and can't see other uses of your key, so treat it as a guide; Talpa reports its own count.
+- **What comes back:** LibraryThing work links and ISBNs. LibraryThing's docs say its titles are for debugging only, so titles and authors come from one batched Open Library lookup. A book Open Library doesn't know is listed by ISBN and LibraryThing link only.
+- **Talpa also covers films and music.** Results without an ISBN are left out. Talpa can flag a search as possibly about suicide or self-harm; the tool passes that on and asks the assistant to check in with the person first.
 
 ## Install
 
@@ -118,6 +130,7 @@ That is enough to search books and make citations. To add keys and affiliate IDs
 | --- | --- |
 | Google Books | A free API key (step 1 below) |
 | Hardcover | A free API key from your Hardcover account |
+| Book recommendations and description search | A free LibraryThing API key (non-commercial use only) |
 | Affiliate links | Your own Bookshop.org ID and/or Amazon Associates tag |
 
 1. **Get a Google Books key (optional).** In [Google Cloud Console](https://console.cloud.google.com/), create a project, switch on the **Books API**, and create an API key. Without a key, Google Books simply won't work; everything else does.
@@ -129,6 +142,7 @@ That is enough to search books and make citations. To add keys and affiliate IDs
 claude mcp add books \
   -e GOOGLE_BOOKS_API_KEY=your-key \
   -e HARDCOVER_API_KEY=your-key \
+  -e LIBRARYTHING_API_KEY=your-key \
   -e BOOKSHOP_AFFILIATE_ID=your-bookshop-id \
   -e AMAZON_ASSOCIATE_TAG=yourname-21 \
   -- npx -y md-books-mcp
@@ -147,6 +161,7 @@ claude mcp add books \
       "env": {
         "GOOGLE_BOOKS_API_KEY": "your-key",
         "HARDCOVER_API_KEY": "your-key",
+        "LIBRARYTHING_API_KEY": "your-key",
         "BOOKSHOP_AFFILIATE_ID": "your-bookshop-id",
         "AMAZON_ASSOCIATE_TAG": "yourname-21"
       }

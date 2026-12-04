@@ -512,3 +512,111 @@ describe("readEnv", async () => {
     expect(readEnv("A", { A: "${user_config.google_books_api_key}" })).toBeUndefined();
   });
 });
+
+describe("librarything", async () => {
+  const lt = await import("../src/lib/librarything.js");
+
+  it("maps recommendations, ranked, with the ISBNs that led to each", () => {
+    const r = lt.parseRecommendations(["0300178727", "076112818-2"], {
+      request: [{ isbn: "0300178727", work: "15000922", author_id: "4771" }],
+      recommendations: [
+        { rank: 2, work: 8752, fromworks: ["15000922"], author_id: "5202081", isbns: ["1400078970", "034911563X"] },
+        { rank: 1, work: 16361323, fromworks: ["15000922"], author_id: "5202081", isbns: ["0385537840"] },
+      ],
+    });
+    expect(r.matched).toEqual([{ isbn: "0300178727", workId: "15000922", workUrl: "https://www.librarything.com/work/15000922" }]);
+    expect(r.unmatched).toEqual(["0761128182"]);
+    expect(r.recommendations.map((x) => x.workId)).toEqual(["16361323", "8752"]);
+    expect(r.recommendations[1]).toMatchObject({ isbns: ["1400078970", "034911563X"], fromIsbns: ["0300178727"], authorId: "5202081" });
+  });
+
+  it("treats 'no recommendations' as an empty answer, and other errors as errors", () => {
+    expect(lt.parseRecommendations(["0300178727"], { errorCode: "bnf00003", shortDesc: "No Rec Found" }).recommendations).toEqual([]);
+    expect(() => lt.parseRecommendations(["0300178727"], { errorCode: "aut00001", shortDesc: "Unauthorized" })).toThrow(/LIBRARYTHING_API_KEY/);
+    expect(() => lt.parseRecommendations(["0300178727"], { errorCode: "bnf00005" })).toThrow(/did not recognise/);
+  });
+
+  it("maps Talpa results and keeps the most important warning", () => {
+    const r = lt.parseTalpa(
+      {
+        request: { query: "x", page: 1, limit: 20, developer: { dailyquota: "50", remaining: "41" } },
+        response: {
+          query_id: "q1",
+          results: 197,
+          pages: 10,
+          resultlist: [
+            { rank: 1, title: "A", work_id: 2725072, isbns: ["9781558809857"], upcs: ["025192114021"] },
+            { rank: 2, title: "B", work_id: 16813713, upcs: ["025192117442"] },
+          ],
+          warnings: [
+            { reason: "default", level: 10, stop: false },
+            { reason: "subjective", wording: "From recommendations", level: 30, stop: false },
+          ],
+        },
+      },
+      1,
+    );
+    expect(r).toMatchObject({ queryId: "q1", total: 197, pages: 10, remaining: 41 });
+    expect(r.warning?.reason).toBe("subjective");
+    expect(r.items[0]).toMatchObject({ workId: "2725072", isbns: ["9781558809857"] });
+    expect(r.items[1]!.isbns).toEqual([]);
+  });
+
+  it("returns no Talpa results when a warning says stop", () => {
+    const r = lt.parseTalpa({ response: { resultlist: [{ rank: 1, work_id: 1, isbns: ["9781558809857"] }], warnings: [{ reason: "selfharm", level: 100, stop: true }] } }, 1);
+    expect(r.items).toEqual([]);
+    expect(r.warning?.reason).toBe("selfharm");
+  });
+
+  it("turns Talpa error codes into advice", () => {
+    expect(() => lt.parseTalpa({ error: { code: 101, wording: "quota" } }, 1)).toThrow(/daily free limit/);
+    expect(lt.talpaErrorMessage(2, undefined)).toMatch(/LIBRARYTHING_API_KEY/);
+  });
+
+  it("counts the daily quota and starts again the next day", () => {
+    let now = new Date("2026-12-04T23:59:00Z");
+    const q = new lt.DailyQuota(25, () => now);
+    q.record();
+    q.record();
+    expect(q.status()).toEqual({ remaining: 23, limit: 25, fromService: false });
+    q.report(20);
+    expect(q.status()).toMatchObject({ remaining: 20, fromService: true });
+    now = new Date("2026-12-05T00:01:00Z");
+    expect(q.status()).toEqual({ remaining: 25, limit: 25, fromService: false });
+  });
+
+  it("caches with expiry and a size cap", () => {
+    let t = 0;
+    const c = new lt.TtlCache<number>(2, 1000, () => t);
+    c.set("a", 1);
+    c.set("b", 2);
+    c.set("c", 3);
+    expect(c.get("a")).toBeUndefined();
+    expect(c.get("c")).toBe(3);
+    t = 1000;
+    expect(c.get("c")).toBeUndefined();
+  });
+
+  it("reads the key like every other setting", () => {
+    expect(lt.libraryThingKey({ LIBRARYTHING_API_KEY: "${user_config.librarything_api_key}" })).toBeUndefined();
+    expect(lt.libraryThingKey({ LIBRARYTHING_API_KEY: " abc " })).toBe("abc");
+  });
+
+  it("states the commercial-use limit and links the terms", () => {
+    expect(lt.LIBRARYTHING_NOTICE).toMatch(/non-commercial use only/);
+    expect(lt.LIBRARYTHING_NOTICE).toContain("https://www.librarything.com/developer/terms");
+  });
+});
+
+describe("desktop extension manifest", async () => {
+  const { readFileSync } = await import("node:fs");
+  const manifest = JSON.parse(readFileSync(new URL("../mcpb/manifest.json", import.meta.url), "utf8")) as {
+    tools: { name: string }[];
+    server: { mcp_config: { env: Record<string, string> } };
+  };
+  it("lists the LibraryThing tools and passes the key through", () => {
+    const names = manifest.tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["recommend_books", "search_by_description"]));
+    expect(manifest.server.mcp_config.env.LIBRARYTHING_API_KEY).toBe("${user_config.librarything_api_key}");
+  });
+});

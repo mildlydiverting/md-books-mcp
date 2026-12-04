@@ -28,6 +28,7 @@
       "env": {
         "GOOGLE_BOOKS_API_KEY": "${user_config.google_books_api_key}",
         "HARDCOVER_API_KEY": "${user_config.hardcover_api_key}",
+        "LIBRARYTHING_API_KEY": "${user_config.librarything_api_key}",
         "BOOKSHOP_AFFILIATE_ID": "${user_config.bookshop_affiliate_id}",
         "AMAZON_ASSOCIATE_TAG": "${user_config.amazon_associate_tag}",
         "OPENLIBRARY_CONTACT": "${user_config.contact}",
@@ -44,7 +45,9 @@
     { "name": "search_authors", "description": "Search for authors by name." },
     { "name": "get_author", "description": "Get full details for one author." },
     { "name": "format_citation", "description": "Make a citation in APA, MLA, Chicago, Harvard, BibTeX, Wikipedia, CSL-JSON or markdown." },
-    { "name": "find_elsewhere", "description": "Get ready-made search links for shops and libraries, with optional affiliate IDs." }
+    { "name": "find_elsewhere", "description": "Get ready-made search links for shops and libraries, with optional affiliate IDs." },
+    { "name": "recommend_books", "description": "Suggest related books from LibraryThing, for one or more ISBNs (non-commercial use only)." },
+    { "name": "search_by_description", "description": "Find books from a plain-language description, with LibraryThing's Talpa Search (non-commercial use only)." }
   ],
   "user_config": {
     "google_books_api_key": {
@@ -58,6 +61,13 @@
       "type": "string",
       "title": "Hardcover API key (optional)",
       "description": "From your Hardcover account: Settings, Hardcover API. Without it, Hardcover is skipped.",
+      "sensitive": true,
+      "required": false
+    },
+    "librarything_api_key": {
+      "type": "string",
+      "title": "LibraryThing API key (optional)",
+      "description": "A free key from librarything.com/developer. Turns on book recommendations and plain-language search. Free limits: 25 recommendations and 50 searches a day. LibraryThing's terms allow non-commercial use only, unless they give permission.",
       "sensitive": true,
       "required": false
     },
@@ -90,6 +100,7 @@
     "https://policies.google.com/privacy",
     "https://foundation.wikimedia.org/wiki/Policy:Privacy_policy",
     "https://metabrainz.org/privacy",
-    "https://www.crossref.org/operations-and-sustainability/privacy/"
+    "https://www.crossref.org/operations-and-sustainability/privacy/",
+    "https://www.librarything.com/privacy"
   ]
 }

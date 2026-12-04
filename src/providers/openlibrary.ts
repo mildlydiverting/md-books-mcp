@@ -204,6 +204,32 @@ async function editionByIsbn(isbn: string): Promise<Book | undefined> {
   return book;
 }
 
+/**
+ * Look up many ISBNs in one request (the Books API takes a list of bibkeys). Quick records only:
+ * no work id or edition statement, so this is for labelling lists, not for citations.
+ * ISBNs Open Library does not know are simply missing from the map.
+ */
+export async function editionsByIsbns(isbns: string[]): Promise<Map<string, Book>> {
+  const unique = [...new Set(isbns.map(cleanIsbn))];
+  const found = new Map<string, Book>();
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const bibkeys = chunk.map((isbn) => encodeURIComponent(`ISBN:${isbn}`)).join(",");
+    try {
+      const data = await getJson<Record<string, OlEdition>>(`${BASE}/api/books?bibkeys=${bibkeys}&jscmd=data&format=json`, {
+        headers: headers(),
+      });
+      for (const isbn of chunk) {
+        const edition = data[`ISBN:${isbn}`];
+        if (edition) found.set(isbn, editionToBook(isbn, edition));
+      }
+    } catch (err) {
+      return explain(err);
+    }
+  }
+  return found;
+}
+
 export const openLibraryProvider: BookProvider = {
   id: "openlibrary",
   name: "Open Library",

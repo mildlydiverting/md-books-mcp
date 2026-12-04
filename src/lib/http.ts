@@ -9,6 +9,8 @@ export class HttpError extends Error {
     message: string,
     readonly status?: number,
     readonly url?: string,
+    /** Start of the response body, for services that explain errors in the body. Never shown as-is. */
+    readonly body?: string,
   ) {
     super(message);
     this.name = "HttpError";
@@ -37,7 +39,8 @@ async function request<T>(
       headers: { Accept: accept, "User-Agent": USER_AGENT, ...init.headers, ...options.headers },
     });
     if (!res.ok) {
-      throw new HttpError(`Request failed with status ${res.status} ${res.statusText}`, res.status);
+      const body = await res.text().then((t) => t.slice(0, 2000), () => undefined);
+      throw new HttpError(`Request failed with status ${res.status} ${res.statusText}`, res.status, undefined, body);
     }
     return await read(res);
   } catch (err) {

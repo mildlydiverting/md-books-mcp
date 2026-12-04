@@ -107,7 +107,8 @@ npm" once it works.
 
 | Piece | Where |
 |---|---|
-| Tools: `list_sources`, `find_elsewhere`, `search_books`, `get_book`, `format_citation`, `search_authors`, `get_author` | `src/tools.ts` |
+| Tools: `list_sources`, `find_elsewhere`, `search_books`, `get_book`, `format_citation`, `search_authors`, `get_author`, `recommend_books`, `search_by_description` | `src/tools.ts` |
+| LibraryThing client (recommendations, Talpa), pacing, daily quota count, cache, commercial-use notice | `src/lib/librarything.ts` |
 | Provider interface and source-agnostic `Book` / `Author` models | `src/types.ts` |
 | One file per source | `src/providers/` (`openlibrary`, `loc`, `hardcover`, `wikidata`, `bookbrainz`, `crossref`, `googlebooks`), registered in `src/providers/index.ts` |
 | Shared HTTP, ISBN, citation, pacing, language and search-link helpers | `src/lib/` |
@@ -125,9 +126,11 @@ npm" once it works.
 | `crossref` | none | DOI registry; academic books; books only, opt-in for searches. Added 2026-11-06 |
 | `wikidata` | none | Authority identifiers (VIAF, ISNI, LC). Opt-in for book searches |
 | `googlebooks` | `GOOGLE_BOOKS_API_KEY` | Key is required; keyless quota is zero |
+| LibraryThing (not a source) | `LIBRARYTHING_API_KEY` | `recommend_books` and `search_by_description` only. Non-commercial use only without permission; free 25 recs + 50 Talpa a day. Titles come from an Open Library batch lookup (LT says its titles are debug-only). Added 2026-12-04 |
 
 **How secrets reach the server**
-- Both keys live in macOS Keychain under their own names, account `$USER`.
+- The keys live in macOS Keychain under their own names, account `$USER`
+  (`LIBRARYTHING_API_KEY` is stored; add it to the launcher's NAME list).
 - Affiliate IDs are not secrets: they go in the `env` block of the Desktop
   entry (`BOOKSHOP_AFFILIATE_ID`, `AMAZON_ASSOCIATE_TAG`), beside the launcher.
 - `~/bin/mcp-keychain.sh NAME... -- command` exports them and execs the server.

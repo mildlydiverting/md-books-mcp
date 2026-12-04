@@ -14,6 +14,9 @@ if (process.argv.includes("--help") || process.argv.includes("-h")) {
       "",
       "Environment (set in your MCP client's env block):",
       "  GOOGLE_BOOKS_API_KEY   required for the Google Books source",
+      "  HARDCOVER_API_KEY      required for the Hardcover source",
+      "  LIBRARYTHING_API_KEY   required for recommend_books and search_by_description",
+      "                         (LibraryThing allows non-commercial use only)",
       "",
     ].join("\n"),
   );

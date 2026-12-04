@@ -2,8 +2,18 @@ import * as z from "zod/v4";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { CITATION_STYLES, STYLES_WITH_PLACE, formatCitation } from "./lib/citation.js";
 import { cleanIsbn, isValidIsbn } from "./lib/isbn.js";
+import {
+  DAILY_LIMITS,
+  LIBRARYTHING_KEY_ENV,
+  LIBRARYTHING_NOTICE,
+  getRecommendations,
+  libraryThingKey,
+  quotaLine,
+  searchTalpa,
+} from "./lib/librarything.js";
 import { buildLinks, loadSites } from "./lib/links.js";
 import { availableProviders, getProvider, providers } from "./providers/index.js";
+import { editionsByIsbns } from "./providers/openlibrary.js";
 import type { Author, Book, BookProvider } from "./types.js";
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> };
@@ -128,6 +138,46 @@ async function resolveBook(args: { source?: string; id?: string; isbn?: string }
   return "Provide either an isbn, or both source and id (as shown in search_books results).";
 }
 
+interface WorkLabel {
+  /** The ISBN shown: the first that Open Library knows, or else the most popular one. */
+  isbn?: string;
+  book?: Book;
+}
+
+/**
+ * LibraryThing returns work ids and ISBNs, and its docs say its titles are for debugging only, so
+ * titles and authors come from Open Library: one batched request, trying each work's first few ISBNs.
+ */
+async function labelWorks(isbnLists: string[][]): Promise<{ labels: WorkLabel[]; problem?: string }> {
+  const candidates = isbnLists.map((list) => list.filter(isValidIsbn).slice(0, 3));
+  let found = new Map<string, Book>();
+  let problem: string | undefined;
+  try {
+    found = await editionsByIsbns(candidates.flat());
+  } catch (err) {
+    problem = `Open Library lookup failed, so titles are missing: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  const labels = candidates.map((list) => {
+    const isbn = list.find((x) => found.has(x));
+    return isbn ? { isbn, book: found.get(isbn) } : { isbn: list[0] };
+  });
+  return { labels, problem };
+}
+
+function workLine(rank: number, label: WorkLabel, workUrl: string, extra = ""): string {
+  const b = label.book;
+  const head = b
+    ? `**${b.title}**${b.authors.length ? ` by ${b.authors.join(", ")}` : ""}${b.publishedDate ? ` (${b.publishedDate})` : ""}`
+    : "*title not found in Open Library*";
+  return `${rank}. ${head}${label.isbn ? ` · ISBN ${label.isbn}` : ""} · [LibraryThing](${workUrl})${extra}`;
+}
+
+/** Ends every LibraryThing result: cache, quota and the commercial-use notice. */
+function libraryThingFooter(cached: boolean, service: "recommendations" | "talpa"): string {
+  const quota = [cached ? "Answered from this server's cache: no quota used." : "", quotaLine(service)].filter(Boolean).join(" ");
+  return `\n\n---\n${quota}\n\n**Notice, include it when you share these results:** ${LIBRARYTHING_NOTICE}`;
+}
+
 export function registerTools(server: McpServer): void {
   server.registerTool(
     "list_sources",
@@ -136,12 +186,20 @@ export function registerTools(server: McpServer): void {
       inputSchema: z.object({}),
       annotations: readOnly,
     },
-    async () =>
-      text(
-        providers
-          .map((p) => `- \`${p.id}\` — ${p.name}: ${p.strengths} ${p.isAvailable() ? "**Available.**" : `**Unavailable.** ${p.unavailableReason?.() ?? ""}`}`)
-          .join("\n"),
-      ),
+    async () => {
+      const books = providers
+        .map((p) => `- \`${p.id}\` — ${p.name}: ${p.strengths} ${p.isAvailable() ? "**Available.**" : `**Unavailable.** ${p.unavailableReason?.() ?? ""}`}`)
+        .join("\n");
+      const lt = libraryThingKey()
+        ? `**Available.** ${quotaLine("recommendations")} ${quotaLine("talpa")}`
+        : `**Unavailable.** Set ${LIBRARYTHING_KEY_ENV} (a free key from https://www.librarything.com/developer).`;
+      const extra = [
+        "",
+        "Recommendations and description search (used by recommend_books and search_by_description, not by search_books):",
+        `- \`librarything\` — LibraryThing: related-book recommendations from ISBNs (${DAILY_LIMITS.recommendations} a day free) and Talpa plain-language search (${DAILY_LIMITS.talpa} a day free). Returns ISBNs and LibraryThing work links; titles come from Open Library. Non-commercial use only without LibraryThing's permission. ${lt}`,
+      ].join("\n");
+      return text(books + "\n" + extra);
+    },
   );
 
   server.registerTool(
@@ -323,6 +381,97 @@ export function registerTools(server: McpServer): void {
         if (typeof chosen === "string") return fail(chosen);
         const author = await chosen[0]!.getAuthor(id);
         return text(authorDetail(author), { author });
+      }),
+  );
+
+  server.registerTool(
+    "recommend_books",
+    {
+      description:
+        "Suggest related books, using LibraryThing's recommendations. Give one or more ISBNs: with several, the suggestions blend them, which suits 'books for someone who liked these'. Find ISBNs with search_books first. Needs a LibraryThing key; the free tier allows 25 requests a day, and repeat questions are answered from a cache. LibraryThing's terms allow non-commercial use only, so always pass on the notice that comes with the results.",
+      inputSchema: z.object({
+        isbns: z.array(z.string()).min(1).max(10).describe("ISBN-10 or ISBN-13 of books to base the suggestions on; hyphens allowed"),
+        max_items: z.number().int().min(1).max(25).default(10).describe("How many suggestions to return"),
+        max_per_author: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe("At most this many suggestions by any one author. 1 or 2 gives more variety. Default: no limit"),
+      }),
+      annotations: readOnly,
+    },
+    async ({ isbns, max_items, max_per_author }) =>
+      guard(async () => {
+        const bad = isbns.filter((i) => !isValidIsbn(i));
+        if (bad.length) return fail(`Not valid ISBNs (checksum failed): ${bad.join(", ")}. Check for typos.`);
+        const result = await getRecommendations({ isbns, maxItems: max_items, maxPerAuthor: max_per_author });
+        const footer = libraryThingFooter(result.cached, "recommendations");
+        const unmatched = result.unmatched.length
+          ? `\n\nLibraryThing did not recognise: ${result.unmatched.join(", ")}. A different edition's ISBN may work.`
+          : "";
+        const structured = { matched: result.matched, unmatched: result.unmatched, cached: result.cached, notice: LIBRARYTHING_NOTICE };
+        if (result.recommendations.length === 0) {
+          return text(`LibraryThing has no recommendations for those ISBNs.${unmatched}${footer}`, { ...structured, recommendations: [] });
+        }
+        const { labels, problem } = await labelWorks(result.recommendations.map((r) => r.isbns));
+        const blended = result.matched.length > 1;
+        const lines = result.recommendations.map((r, i) =>
+          workLine(r.rank, labels[i]!, r.workUrl, blended && r.fromIsbns.length ? ` · from ${r.fromIsbns.join(", ")}` : ""),
+        );
+        const notes = [unmatched.trim(), problem ?? "", "Use get_book with an ISBN for full details, or find_elsewhere for shop and library links."];
+        const body = `Recommendations from LibraryThing, strongest first:\n\n${lines.join("\n")}\n\n${notes.filter(Boolean).join("\n")}`;
+        return text(body + footer, {
+          ...structured,
+          recommendations: result.recommendations.map((r, i) => ({ ...r, isbn: labels[i]!.isbn, book: labels[i]!.book })),
+        });
+      }),
+  );
+
+  server.registerTool(
+    "search_by_description",
+    {
+      description:
+        "Find books from a plain-language description: a theme, a mood or a half-remembered plot, such as 'novels about grief set at sea' or 'an astronaut stranded on Mars'. Uses LibraryThing's Talpa Search, which draws more on recommendations for subjective searches. Talpa also covers films and music; only items with an ISBN are listed. For a known title or author, use search_books instead. Needs a LibraryThing key; the free tier allows 50 searches a day. LibraryThing's terms allow non-commercial use only, so always pass on the notice that comes with the results.",
+      inputSchema: z.object({
+        query: z.string().min(3).describe("A description in ordinary words"),
+        limit: z.number().int().min(1).max(50).default(10).describe("How many results to ask Talpa for (films and music without ISBNs are then left out)"),
+        page: z.number().int().min(1).default(1).describe("Results page, counting from 1"),
+      }),
+      annotations: readOnly,
+    },
+    async ({ query, limit, page }) =>
+      guard(async () => {
+        const result = await searchTalpa({ search: query, limit, page });
+        const footer = libraryThingFooter(result.cached, "talpa");
+        const w = result.warning;
+        const warningText =
+          w?.reason === "selfharm"
+            ? "Talpa flagged this search as possibly suggesting thoughts of suicide or self-harm. Before listing any books, check in with the person kindly and offer to help them find support."
+            : w
+              ? `Talpa note (${w.reason}): ${w.wording ?? w.technical_explanation ?? "no details"}`
+              : "";
+        const structured = { ...result, notice: LIBRARYTHING_NOTICE };
+        if (w?.stop) return text(`${warningText}\n\nTalpa returned no results for this search.${footer}`, structured);
+
+        const books = result.items.filter((x) => x.isbns.length);
+        const skipped = result.items.length - books.length;
+        const skippedNote = skipped ? `${skipped} result${skipped === 1 ? "" : "s"} without an ISBN (films or music) left out.` : "";
+        if (books.length === 0) {
+          return text([warningText, `No books found for that description.`, skippedNote].filter(Boolean).join("\n\n") + footer, structured);
+        }
+        const { labels, problem } = await labelWorks(books.map((b) => b.isbns));
+        const lines = books.map((b, i) => workLine(b.rank, labels[i]!, b.workUrl));
+        const more = result.pages && page < result.pages ? `Page ${page} of ${result.pages}. Ask for page ${page + 1} for more.` : "";
+        const notes = [skippedNote, problem ?? "", more, "Use get_book with an ISBN for full details, or recommend_books for related books."];
+        const body = [warningText, `Books matching "${query}", from LibraryThing's Talpa Search:`, lines.join("\n"), notes.filter(Boolean).join("\n")]
+          .filter(Boolean)
+          .join("\n\n");
+        return text(body.trim() + footer, {
+          ...structured,
+          items: books.map((b, i) => ({ ...b, isbn: labels[i]!.isbn, book: labels[i]!.book })),
+        });
       }),
   );
 }
