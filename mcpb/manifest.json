@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "md-books-mcp",
   "display_name": "Books and citations",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Look up books and authors, make citations, and get shop links, from Open Library, Library of Congress, Hardcover, Google Books and more.",
   "long_description": "Find a book by title, author or ISBN and get its details from several free catalogues. Make a citation in APA, MLA, Chicago, Harvard, BibTeX, Wikipedia, CSL-JSON or a markdown house format. Get ready-made links to shops and libraries, optionally carrying your own Bookshop.org or Amazon affiliate ID. Open Library, the Library of Congress and the other free catalogues need no setup; Google Books and Hardcover need a free key.",
   "author": {
@@ -91,7 +91,7 @@
     }
   },
   "compatibility": {
-    "runtimes": { "node": ">=20.0.0" }
+    "runtimes": { "node": ">=22.12.0" }
   },
   "privacy_policies": [
     "https://archive.org/about/terms.php",

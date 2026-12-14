@@ -1,17 +1,18 @@
 # Handoff: md-books-mcp
 
-Last updated 2026-11-25. Read this first, then `README.md`.
+Last updated 2026-12-14. Read this first, then `README.md`.
 
 ## Where we are
 
 A working server, run locally, that lets an AI assistant look up books and
 authors from several catalogues and write citations. It also makes shop links
 that can carry Kim's affiliate IDs. Seven catalogues are checked against live
-data. 77 tests pass. It is set up and working in Claude Code and Claude
+data. 91 tests pass. It is set up and working in Claude Code and Claude
 Desktop, and affiliate links were checked live in Desktop on 2026-11-20.
 
-**Published to npm as 0.1.0 on 2026-11-20** (Kim ran the publish). Next releases
-need a higher `version` first.
+**Latest version is 0.2.1.** 0.2.0 (LibraryThing tools, non-commercial use only)
+was published to npm by hand on 2026-12-14. Releases now go through
+`release.yml` (see GitHub Actions below); check `npm view md-books-mcp version`.
 
 **Still to do:**
 - Kim's Bookshop.org affiliate ID is applied for. Until it arrives, Desktop
@@ -81,27 +82,29 @@ Built 2026-11-25, **not yet tested inside Claude Desktop and not yet released**.
 - Not done: signing (needs a certificate; optional), submitting to Anthropic's
   extension directory (form and review), attaching the file to a GitHub release.
 
-## Idea: GitHub Actions (not started)
+## GitHub Actions (added 2026-12-14)
 
-Whitney (`~/Development/whitney-mcp-ts/.github/workflows/`) has automatic
-checks on GitHub. Plan to copy two of them here; Kim has not approved the
-files yet.
+- `.github/workflows/ci.yml`: build and test on every push and pull request to
+  `main`, on Node 22 and 24.
+- `.github/workflows/release.yml`: on a `v*` tag, checks the tag matches
+  `package.json`, builds, tests, builds the `.mcpb`, validates and smoke-tests
+  it, publishes to npm (skipped if that version is already there) and creates a
+  GitHub release with the `.mcpb` attached.
+- **One-off setup for Kim** (npmjs.com, package `md-books-mcp`, Settings,
+  Trusted Publisher, GitHub Actions): owner `mildlydiverting`, repository
+  `md-books-mcp`, workflow filename `release.yml`, environment blank.
+- **To release:** raise the version in `package.json`, `mcpb/manifest.json` and
+  `src/version.ts`, commit, push, then:
 
-1. `ci.yml`: on every push and pull request to `main`, build and run the tests
-   on Node 20 and 22. Catches a broken commit before it ships.
-2. `release.yml`: when a version tag (for example `v0.1.1`) is pushed, build,
-   test and publish to npm. Uses npm "trusted publishing", so no token or
-   secret is stored. It needs a one-off setup by Kim on npmjs.com (package
-   settings, Trusted Publisher: this GitHub repo and the file name
-   `release.yml`). Renaming the file later breaks publishing until that
-   setting is updated.
-3. Not copying Whitney's monthly `canary.yml` yet. Here it would mean calling
-   seven public services; revisit if we write live-check tests for the
-   unverified link patterns.
+  ```bash
+  git tag v0.2.1 && git push origin v0.2.1
+  ```
 
-After that, a release is: raise `version` in `package.json`, commit, then
-`git tag v0.1.1 && git push --tags`. Replace the manual steps in "Publishing to
-npm" once it works.
+- `tests/mcpb.test.ts` fails if the extension's tool list or settings drift from
+  the server. `scripts/smoke-mcpb.mjs` checks a built `.mcpb`.
+- Minimum Node is now **22.12** (the citation library needs it); it used to say
+  20.
+- No monthly canary yet.
 
 ## What exists
 

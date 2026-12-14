@@ -1,6 +1,6 @@
 {
   "name": "md-books-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for finding books and making citations, from Open Library, Hardcover, Google Books, Library of Congress and more",
   "type": "module",
   "main": "dist/index.js",
@@ -17,7 +17,7 @@
     ".env.example"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "build": "tsc && chmod +x dist/index.js",

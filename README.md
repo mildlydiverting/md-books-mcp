@@ -51,7 +51,7 @@ Book searches without a `source` fan out to every available general source (not 
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 20 or newer. To check, run `node --version`. This is an early release (0.2.x): expect rough edges.
+You need [Node.js](https://nodejs.org) 22.12 or newer. To check, run `node --version`. This is an early release (0.2.x): expect rough edges.
 
 ### Quickest: from npm
 
@@ -120,7 +120,7 @@ You also need [Git](https://git-scm.com).
 
 6. Restart the app, then ask it to run `list_sources`. Open Library should say **Available**.
 
-That is enough to search books and make citations. To add keys and affiliate IDs, see *Setup* below. If a step fails, the usual cause is Node being too old (run `node --version`; you need 20 or newer).
+That is enough to search books and make citations. To add keys and affiliate IDs, see *Setup* below. If a step fails, the usual cause is Node being too old (run `node --version`; you need 22.12 or newer).
 
 ## Setup
 

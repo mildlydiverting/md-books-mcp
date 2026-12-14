@@ -1,0 +1,68 @@
+name: Release
+
+# Runs when a version tag (v1.2.3) is pushed: a tag is a deliberate act, so a bad
+# commit on main cannot ship itself. It publishes to npm, builds and checks the
+# Claude Desktop extension, and attaches it to a GitHub release.
+#
+# npm authentication is trusted publishing (OIDC): no token or secret. The trust is
+# set on npmjs.com for this repo and this filename, so renaming the file breaks it.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # to create the GitHub release
+  id-token: write # for npm trusted publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 24 ships an npm new enough for trusted publishing (>= 11.5.1).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+
+      - name: Check the tag matches the version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the desktop extension
+        run: npm run mcpb
+
+      - name: Check the desktop extension
+        run: |
+          npx --yes @anthropic-ai/mcpb@2.1.2 validate mcpb/manifest.json
+          node scripts/smoke-mcpb.mjs "md-books-mcp-$VERSION.mcpb"
+
+      - name: Publish to npm (skipped if this version is already there)
+        run: |
+          if [ -n "$(npm view "md-books-mcp@$VERSION" version 2>/dev/null)" ]; then
+            echo "md-books-mcp@$VERSION is already on npm"
+          else
+            npm publish --access public
+          fi
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "md-books-mcp-$VERSION.mcpb" --title "$GITHUB_REF_NAME" --generate-notes

@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # Build the Claude Desktop extension: md-books-mcp-<version>.mcpb
 # Usage: npm run mcpb
 # Builds the server, installs only the runtime dependencies into a clean staging folder
@@ -25,6 +25,6 @@ cp mcpb/manifest.json mcpb/icon.png "$stage"/
 
 out="md-books-mcp-$pkg_version.mcpb"
 rm -f "$out"
-npx --yes @anthropic-ai/mcpb pack "$stage" "$out"
+npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "$out"
 rm -rf "$stage"
 echo "Built $out"
