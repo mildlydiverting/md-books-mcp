@@ -42,20 +42,21 @@ was published to npm by hand on 2026-12-14. Releases now go through
 `origin/main`); citation styles moved to Citation.js with the official CSL
 style files.
 
-## Publishing to npm
+## Releasing
 
-Kim does these (they need her login). Run from the project folder.
+Automatic, and proven with 0.2.1 on 2026-12-14 (npm trusted publishing and the
+GitHub release both worked). Do not run `npm publish` by hand.
 
-1. `npm run build`, then `npm test`. Both must pass (the package test needs the build).
-2. `npm pack --dry-run`. Check the file list includes `dist`, `csl`,
-   `links.example.json` and `.env.example`.
-3. `npm login` (with her two-factor code).
-4. `npm publish`. The name `md-books-mcp` looked free on 2026-11-20.
-5. In a spare folder, run `npx -y md-books-mcp` to confirm it starts (it waits
-   silently for a client; press Ctrl-C).
-6. Update this file: remove the "not published" lines above.
-7. For later releases: raise `version` in `package.json` first. npm will not
-   accept the same version twice.
+1. Raise the version: `npm version x.y.z --no-git-tag-version`, then the same
+   number in `mcpb/manifest.json` and `src/version.ts`.
+2. Commit and push. Wait for CI to pass.
+3. `git tag vx.y.z && git push origin vx.y.z`
+4. Check `npm view md-books-mcp version` (can lag a few minutes) and the
+   Releases page.
+5. Install the new `.mcpb` in Claude Desktop and try one search.
+
+Minor: GitHub warns that `actions/checkout@v4` and `setup-node@v4` target Node 20;
+move them to newer versions some time.
 
 ## Desktop extension (.mcpb)
 
